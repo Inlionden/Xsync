@@ -1,0 +1,59 @@
+# sim.yaml — the L1 config. This is what a user writes. No code.
+# Declares which capsules exist, seeds data, and defines endpoint behavior.
+
+capsules:
+  clock:  Clock
+  users:  Store
+  tokens: Store
+  fails:  Counter
+  locked: Store
+
+seed:
+  - expr: "users.Set('alice', 'pw123')"
+  - expr: "users.Set('bob', 'x')"
+
+endpoints:
+  "POST /login":
+    # already locked? (lockout time still in the future)
+    - when: "locked.Get(user) != nil && locked.Get(user) > now"
+      respond:
+        status: 423
+        body: { error: "locked" }
+    # wrong password -> count the failure; lock after 3 tries
+    - when: "users.Get(user) != password"
+      do:
+        - expr: "fails.Incr(user) >= 3 ? locked.Set(user, now + 900) : nil"
+      respond:
+        status: 401
+        body: { error: "bad creds" }
+    # success -> reset fails, issue a token valid for 1800s (30 min)
+    - do:
+        - expr: "fails.Reset(user)"
+        - set: tok
+          expr: "'tok-' + user + '-' + str(now)"
+        - expr: "tokens.Set(tok, {user: user, exp: now + 1800})"
+      respond:
+        status: 200
+        body: { token: "=tok" }
+
+  # time-travel: advance the simulated clock. Pure L1 config — no code.
+  "POST /_clock/advance":
+    - do:
+        - set: t
+          expr: "clock.Advance(num(seconds))"
+      respond:
+        status: 200
+        body: { now: "=t" }
+
+  "GET /me":
+    - when: "tokens.Get(token) == nil"
+      respond:
+        status: 401
+        body: { error: "no token" }
+    - when: "now > tokens.Get(token).exp"
+      respond:
+        status: 401
+        body: { error: "expired" }
+    - respond:
+        status: 200
+        body: { user: "=tokens.Get(token).user" }
