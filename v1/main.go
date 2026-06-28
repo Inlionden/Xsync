@@ -7,20 +7,32 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
 
-// main.go — load sim.yaml, start the HTTP server, route each request to the engine.
+// main.go — load a config file, start the HTTP server, route each request to the engine.
+// Usage: go run . [config-file]   (defaults to sim.yaml; .json files are also supported)
 
 func main() {
-	data, err := os.ReadFile("sim.yaml")
+	path := "sim.yaml"
+	if len(os.Args) > 1 {
+		path = os.Args[1]
+	}
+
+	data, err := os.ReadFile(path)
 	if err != nil {
-		log.Fatalf("cannot read sim.yaml: %v", err)
+		log.Fatalf("cannot read %s: %v", path, err)
 	}
 	var cfg Config
-	if err := yaml.Unmarshal(data, &cfg); err != nil {
-		log.Fatalf("bad sim.yaml: %v", err)
+	if strings.HasSuffix(path, ".json") {
+		err = json.Unmarshal(data, &cfg)
+	} else {
+		err = yaml.Unmarshal(data, &cfg)
+	}
+	if err != nil {
+		log.Fatalf("bad config %s: %v", path, err)
 	}
 	eng := NewEngine(cfg)
 
@@ -50,7 +62,7 @@ func main() {
 		log.Printf("%s -> %d", route, status)
 	})
 
-	fmt.Println("Xsync running on http://localhost:8080")
+	fmt.Printf("Xsync running on http://localhost:8080 (config: %s)\n", path)
 	fmt.Println("endpoints:")
 	for route := range eng.endpoints {
 		fmt.Println("  " + route)

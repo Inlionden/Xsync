@@ -1,0 +1,4 @@
+# Python dependencies for the Xsync demo client (demo_before_after.py).
+# Install with:  pip install -r requirements.txt
+# Note: the Xsync server itself is Go and needs no Python — see go.mod.
+requests>=2.31.0

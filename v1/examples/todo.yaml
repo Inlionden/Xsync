@@ -1,0 +1,42 @@
+# todo.yaml — a second example showing stateful memory (CRUD).
+# Run from the v1/ folder:  go run . examples/todo.yaml
+#
+# Demonstrates that the SAME engine, with only a different config,
+# becomes a completely different API. No Go code changes.
+
+capsules:
+  ids:   Counter   # generates incrementing ids
+  todos: Store     # remembers the todo items
+
+endpoints:
+  # create a todo -> returns it with a fresh id
+  "POST /todos":
+    - do:
+        - set: id
+          expr: "ids.Incr('todo')"
+        - expr: "todos.Set(str(id), {id: id, title: title, done: false})"
+      respond:
+        status: 201
+        body: { id: "=id", title: "=title", done: false }
+
+  # read one todo back (state persisted across requests)
+  "GET /todos/get":
+    - when: "todos.Get(id) == nil"
+      respond:
+        status: 404
+        body: { error: "not found" }
+    - respond:
+        status: 200
+        body: { todo: "=todos.Get(id)" }
+
+  # mark a todo done
+  "POST /todos/done":
+    - when: "todos.Get(id) == nil"
+      respond:
+        status: 404
+        body: { error: "not found" }
+    - do:
+        - expr: "todos.Set(id, {id: todos.Get(id).id, title: todos.Get(id).title, done: true})"
+      respond:
+        status: 200
+        body: { todo: "=todos.Get(id)" }
