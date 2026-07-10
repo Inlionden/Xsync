@@ -1,0 +1,51 @@
+# profile.yaml — the exact scenario: store a person's birthdate, retrieve it later.
+# Also shows WHY time-travel matters here: you can test "has this person turned 18
+# yet?" logic instantly, instead of waiting 18 real years.
+#
+# Run:  go run . examples/profile.yaml
+
+capsules:
+  clock:  Clock
+  people: Store   # this stands in for "the database"
+
+endpoints:
+  # STORE the birthdate (like your app's "save user" call to the real DB)
+  "POST /person":
+    - do:
+        - expr: "people.Set(id, {name: name, birthdate: num(birthdate)})"
+      respond:
+        status: 201
+        body: { id: "=id", name: "=name", birthdate: "=num(birthdate)" }
+
+  # RETRIEVE it later (like your app's "load user" call)
+  "GET /person/get":
+    - when: "people.Get(id) == nil"
+      respond:
+        status: 404
+        body: { error: "not found" }
+    - respond:
+        status: 200
+        body: { person: "=people.Get(id)" }
+
+  # a real feature that DEPENDS on the birthdate + current time:
+  # "is this person 18 or older yet?" (birthdate is simulated seconds-since-birth)
+  "GET /person/is-adult":
+    - when: "people.Get(id) == nil"
+      respond:
+        status: 404
+        body: { error: "not found" }
+    - respond:
+        status: 200
+        body:
+          id: "=id"
+          age_seconds: "=(now - people.Get(id).birthdate)"
+          is_adult: "=(now - people.Get(id).birthdate) >= 567648000"   # ~18 years
+
+  # time-travel: jump the simulated clock forward (e.g. +18 years)
+  "POST /_clock/advance":
+    - do:
+        - set: t
+          expr: "clock.Advance(num(seconds))"
+      respond:
+        status: 200
+        body: { now: "=t" }

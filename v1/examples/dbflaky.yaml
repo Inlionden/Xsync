@@ -1,0 +1,32 @@
+# dbflaky.yaml — combine PROBABILITY + TIMING for one operation.
+#
+# Real databases sometimes fail silently — a write takes its normal 10ms, but a
+# small % of the time it just doesn't happen (disk hiccup, network blip, etc).
+# This is a Bernoulli trial: one write, two outcomes, fixed probability p.
+#
+# Nothing new needed: Chaos.Roll(p) (the coin flip) + Latency.Delay(ms) (the
+# timing) already exist. This file just WIRES them together — proof that a new
+# real-world need = new L1 config, not new Go code.
+#
+# Run:  go run . examples/dbflaky.yaml
+
+capsules:
+  chaos:   Chaos
+  latency: Latency
+
+seed:
+  - expr: "chaos.Seed(123)"   # fixed seed = reproducible sequence of "random" outcomes
+
+endpoints:
+  # p = 0.02 (2% chance of failure) here, just to make it demonstrable quickly.
+  # Change 0.02 to 0.001 for a real 0.1% failure rate — same config, no code.
+  "POST /db/write":
+    - when: "chaos.Roll(0.02)"
+      respond:
+        status: 500
+        body: { error: "write failed", stored: false }
+    - do:
+        - expr: "latency.Delay(1)"
+      respond:
+        status: 200
+        body: { ok: true, stored: true, took_ms: 1 }

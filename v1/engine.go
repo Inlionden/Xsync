@@ -84,6 +84,17 @@ func (e *Engine) eval(code string, ctx map[string]any) (any, error) {
 		}
 		return 0
 	}
+	env["int"] = func(v any) int { // same, but for capsule ops that take a plain int (e.g. Latency.Delay)
+		switch n := v.(type) {
+		case float64:
+			return int(n)
+		case int64:
+			return int(n)
+		case int:
+			return n
+		}
+		return 0
+	}
 	for k, v := range ctx {
 		env[k] = v
 	}

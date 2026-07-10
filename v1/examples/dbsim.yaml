@@ -1,0 +1,44 @@
+# dbsim.yaml — simulate a database's PERFORMANCE, not its storage.
+#
+# Point: you can test "what happens if the DB holds 100GB?" WITHOUT ever storing
+# 100GB. Xsync stores a tiny note {size_gb: 100} and just WAITS as long as a real
+# write/read of that size realistically would — using a cost model YOU define
+# below (ms per GB). Change these two numbers to model any real system.
+#
+# Run:  go run . examples/dbsim.yaml
+
+capsules:
+  latency: Latency
+  meta:    Store   # holds only {size_gb: N} — never the real bytes
+
+endpoints:
+  # WRITE: slow, scales with size. Cost model: 5ms per GB.
+  # If it would take longer than the 10s SLA, DON'T actually wait — fail instantly.
+  "POST /db/write":
+    - when: "(size_gb * 5) > 10000"
+      respond:
+        status: 504
+        body:
+          error: "write exceeded 10s SLA"
+          would_have_taken_ms: "=(size_gb * 5)"
+    - do:
+        - expr: "latency.Delay(int(size_gb * 5))"
+        - expr: "meta.Set(id, {size_gb: size_gb})"
+      respond:
+        status: 200
+        body: { id: "=id", size_gb: "=size_gb", took_ms: "=(size_gb*5)" }
+
+  # READ: fast, scales with size much less. Cost model: 0.1ms per GB.
+  "GET /db/read":
+    - when: "meta.Get(id) == nil"
+      respond:
+        status: 404
+        body: { error: "not found" }
+    - do:
+        - expr: "latency.Delay(int(meta.Get(id).size_gb * 0.1))"
+      respond:
+        status: 200
+        body:
+          id: "=id"
+          size_gb: "=meta.Get(id).size_gb"
+          took_ms: "=(meta.Get(id).size_gb * 0.1)"
