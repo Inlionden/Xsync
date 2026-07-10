@@ -2,11 +2,12 @@
 # Declares which capsules exist, seeds data, and defines endpoint behavior.
 
 capsules:
-  clock:  Clock
-  users:  Store
-  tokens: Store
-  fails:  Counter
-  locked: Store
+  clock:    Clock
+  users:    Store
+  tokens:   Store
+  refresh:  Store
+  fails:    Counter
+  locked:   Store
 
 seed:
   - expr: "users.Set('alice', 'pw123')"
@@ -26,12 +27,35 @@ endpoints:
       respond:
         status: 401
         body: { error: "bad creds" }
-    # success -> reset fails, issue a token valid for 1800s (30 min)
+    # success -> reset fails, issue an access token (30 min) + refresh token (7 days)
     - do:
         - expr: "fails.Reset(user)"
         - set: tok
           expr: "'tok-' + user + '-' + str(now)"
+        - set: rtok
+          expr: "'rtok-' + user + '-' + str(now)"
         - expr: "tokens.Set(tok, {user: user, exp: now + 1800})"
+        - expr: "refresh.Set(rtok, {user: user, exp: now + 604800})"
+      respond:
+        status: 200
+        body: { token: "=tok", refresh_token: "=rtok" }
+
+  # exchange a valid refresh token for a brand new access token (no re-login needed)
+  "POST /refresh":
+    - when: "refresh.Get(refresh_token) == nil"
+      respond:
+        status: 401
+        body: { error: "invalid refresh token" }
+    - when: "now > refresh.Get(refresh_token).exp"
+      respond:
+        status: 401
+        body: { error: "refresh token expired" }
+    - do:
+        - set: u
+          expr: "refresh.Get(refresh_token).user"
+        - set: tok
+          expr: "'tok-' + u + '-' + str(now)"
+        - expr: "tokens.Set(tok, {user: u, exp: now + 1800})"
       respond:
         status: 200
         body: { token: "=tok" }

@@ -1,0 +1,50 @@
+# resilience.yaml — features 5, 6, 7 (failure injection, latency, rate limiting).
+# Run:  go run . examples/resilience.yaml
+# These are the "break it on purpose" tools for testing agents/clients.
+
+capsules:
+  clock:   Clock
+  chaos:   Chaos         # random failures
+  latency: Latency       # artificial delay
+  rl:      RateLimiter   # request throttling
+
+seed:
+  - expr: "chaos.Seed(42)"   # deterministic randomness => reproducible tests
+
+endpoints:
+  # FEATURE 5 — failure injection: fails ~50% of the time (seeded, so repeatable)
+  "GET /flaky":
+    - when: "chaos.Roll(0.5)"
+      respond:
+        status: 500
+        body: { error: "injected failure" }
+    - respond:
+        status: 200
+        body: { ok: true }
+
+  # FEATURE 6 — latency: the response is held for 300ms before returning
+  "GET /slow":
+    - do:
+        - expr: "latency.Delay(300)"
+      respond:
+        status: 200
+        body: { ok: true, waited_ms: 300 }
+
+  # FEATURE 7 — rate limiting: max 3 requests per key per 60 simulated seconds
+  "GET /limited":
+    - when: "!rl.Allow(ip, 3, 60, now)"
+      respond:
+        status: 429
+        body: { error: "too many requests" }
+    - respond:
+        status: 200
+        body: { ok: true }
+
+  # advance the simulated clock (to test the rate-limit window resetting)
+  "POST /_clock/advance":
+    - do:
+        - set: t
+          expr: "clock.Advance(num(seconds))"
+      respond:
+        status: 200
+        body: { now: "=t" }

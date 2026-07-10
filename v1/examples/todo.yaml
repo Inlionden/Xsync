@@ -40,3 +40,15 @@ endpoints:
       respond:
         status: 200
         body: { todo: "=todos.Get(id)" }
+
+  # delete a todo -> removes it from state; GET afterwards -> 404
+  "DELETE /todos/delete":
+    - when: "todos.Get(id) == nil"
+      respond:
+        status: 404
+        body: { error: "not found" }
+    - do:
+        - expr: "todos.Delete(id)"
+      respond:
+        status: 200
+        body: { deleted: "=id" }

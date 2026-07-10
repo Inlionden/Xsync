@@ -1,0 +1,47 @@
+# workflow.yaml — feature 3 (workflow simulation / state machine).
+# Run:  go run . examples/workflow.yaml
+# An order must move through states IN ORDER:
+#   created -> pending -> paid -> packed -> shipped -> delivered
+# Trying to skip a step (e.g. pay before submitting) is rejected with 409.
+
+capsules:
+  ids: Counter    # order ids
+  wf:  Workflow   # enforces the allowed state transitions
+
+endpoints:
+  "POST /orders/create":
+    - do:
+        - set: id
+          expr: "str(ids.Incr('order'))"
+        - expr: "wf.Start(id, 'created')"
+      respond:
+        status: 201
+        body: { id: "=id", status: "created" }
+
+  "POST /orders/submit":     # created -> pending
+    - when: "!wf.Move(id, 'created', 'pending')"
+      respond: { status: 409, body: { error: "=('cannot submit from state: ' + wf.State(id))" } }
+    - respond: { status: 200, body: { id: "=id", status: "pending" } }
+
+  "POST /orders/pay":        # pending -> paid
+    - when: "!wf.Move(id, 'pending', 'paid')"
+      respond: { status: 409, body: { error: "=('cannot pay from state: ' + wf.State(id))" } }
+    - respond: { status: 200, body: { id: "=id", status: "paid" } }
+
+  "POST /orders/pack":       # paid -> packed
+    - when: "!wf.Move(id, 'paid', 'packed')"
+      respond: { status: 409, body: { error: "=('cannot pack from state: ' + wf.State(id))" } }
+    - respond: { status: 200, body: { id: "=id", status: "packed" } }
+
+  "POST /orders/ship":       # packed -> shipped
+    - when: "!wf.Move(id, 'packed', 'shipped')"
+      respond: { status: 409, body: { error: "=('cannot ship from state: ' + wf.State(id))" } }
+    - respond: { status: 200, body: { id: "=id", status: "shipped" } }
+
+  "POST /orders/deliver":    # shipped -> delivered
+    - when: "!wf.Move(id, 'shipped', 'delivered')"
+      respond: { status: 409, body: { error: "=('cannot deliver from state: ' + wf.State(id))" } }
+    - respond: { status: 200, body: { id: "=id", status: "delivered" } }
+
+  "GET /orders/status":
+    - respond: { status: 200, body: { id: "=id", status: "=wf.State(id)" } }

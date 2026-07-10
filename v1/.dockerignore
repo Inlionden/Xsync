@@ -1,0 +1,6 @@
+*.exe
+xsync
+__pycache__/
+*.pyc
+demo_before_after.py
+requirements.txt
